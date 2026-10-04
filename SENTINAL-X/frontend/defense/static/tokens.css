@@ -1,0 +1,82 @@
+/* ============================================================
+   tokens.css — Design system tokens for Sentinel-X Lab
+   All components use CSS variables from this file only.
+   ============================================================ */
+
+:root {
+  /* ── Color palette ─────────────────────────────────────── */
+  --color-bg:          #0E1116;
+  --color-surface:     #151A21;
+  --color-raised:      #1C232C;
+  --color-border:      #2A323D;
+  --color-text:        #E6EAF0;
+  --color-muted:       #9AA5B1;
+
+  /* Accent colors */
+  --color-accent:      #3FA7B5;   /* Sentinel-X steel-teal */
+  --color-accent-dim:  #2a7a85;
+  --color-accent-bg:   rgba(63, 167, 181, 0.08);
+
+  /* Severity — always paired with text label + icon */
+  --color-critical:    #E5484D;
+  --color-high:        #F0883E;
+  --color-medium:      #D9A441;
+  --color-low:         #4C9BD1;
+  --color-info:        #7C8896;
+
+  /* Severity backgrounds */
+  --color-critical-bg: rgba(229, 72, 77, 0.12);
+  --color-high-bg:     rgba(240, 136, 62, 0.12);
+  --color-medium-bg:   rgba(217, 164, 65, 0.10);
+  --color-low-bg:      rgba(76, 155, 209, 0.10);
+  --color-info-bg:     rgba(124, 136, 150, 0.08);
+
+  /* Status */
+  --color-success:     #3EAA6D;
+  --color-warning:     #D9A441;
+  --color-error:       #E5484D;
+
+  /* ── Typography ─────────────────────────────────────────── */
+  --font-ui:   'IBM Plex Sans', system-ui, -apple-system, sans-serif;
+  --font-mono: 'IBM Plex Mono', 'Cascadia Code', monospace;
+
+  --text-xs:   0.6875rem;  /* 11px */
+  --text-sm:   0.75rem;    /* 12px */
+  --text-base: 0.875rem;   /* 14px */
+  --text-md:   1rem;       /* 16px */
+  --text-lg:   1.125rem;   /* 18px */
+  --text-xl:   1.25rem;    /* 20px */
+  --text-2xl:  1.5rem;     /* 24px */
+
+  --font-normal: 400;
+  --font-medium: 500;
+  --font-semi:   600;
+
+  /* ── Spacing scale (4px base) ──────────────────────────── */
+  --sp-1:  0.25rem;   /* 4px  */
+  --sp-2:  0.5rem;    /* 8px  */
+  --sp-3:  0.75rem;   /* 12px */
+  --sp-4:  1rem;      /* 16px */
+  --sp-5:  1.25rem;   /* 20px */
+  --sp-6:  1.5rem;    /* 24px */
+  --sp-8:  2rem;      /* 32px */
+  --sp-10: 2.5rem;    /* 40px */
+  --sp-12: 3rem;      /* 48px */
+
+  /* ── Layout ─────────────────────────────────────────────── */
+  --radius-sm:    4px;
+  --radius-md:    6px;
+  --border-width: 1px;
+  --sidebar-w:    220px;
+
+  /* ── Animation ──────────────────────────────────────────── */
+  --transition-fast:   120ms ease;
+  --transition-normal: 180ms ease;
+
+  /* Shadow only for overlays */
+  --shadow-overlay: 0 8px 24px rgba(0,0,0,0.4);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  * { transition-duration: 0ms !important; animation-duration: 0ms !important; }
+}

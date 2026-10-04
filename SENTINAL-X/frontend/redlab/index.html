@@ -1,0 +1,512 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>REDLAB — Adversary Attack Simulator</title>
+  <style>
+    :root {
+      --bg: #090a0f;
+      --card-bg: #12141f;
+      --border: #222638;
+      --text: #e2e8f0;
+      --text-muted: #94a3b8;
+      --red: #ef4444;
+      --red-glow: rgba(239, 68, 68, 0.25);
+      --green: #10b981;
+      --amber: #f59e0b;
+      --blue: #3b82f6;
+      --font-mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      --font-sans: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      background-color: var(--bg);
+      color: var(--text);
+      font-family: var(--font-sans);
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+    }
+
+    /* Top Bar */
+    header {
+      background: #0d0f17;
+      border-bottom: 1px solid var(--border);
+      padding: 0.85rem 1.5rem;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+    }
+    .logo-area {
+      display: flex;
+      align-items: center;
+      gap: 0.75rem;
+    }
+    .badge-red {
+      background: var(--red);
+      color: #fff;
+      font-size: 0.75rem;
+      font-weight: 800;
+      letter-spacing: 0.05em;
+      padding: 0.2rem 0.5rem;
+      border-radius: 4px;
+    }
+    .brand-title {
+      font-size: 1.15rem;
+      font-weight: 700;
+      letter-spacing: -0.01em;
+    }
+    .brand-sub {
+      color: var(--text-muted);
+      font-size: 0.85rem;
+      margin-left: 0.5rem;
+    }
+    .nav-links {
+      display: flex;
+      align-items: center;
+      gap: 1rem;
+    }
+    .defense-link {
+      color: var(--blue);
+      text-decoration: none;
+      font-size: 0.85rem;
+      padding: 0.4rem 0.8rem;
+      border: 1px solid rgba(59, 130, 246, 0.3);
+      border-radius: 6px;
+      transition: all 0.2s;
+    }
+    .defense-link:hover {
+      background: rgba(59, 130, 246, 0.1);
+    }
+
+    /* Warning Banner */
+    .safety-banner {
+      background: rgba(239, 68, 68, 0.08);
+      border-bottom: 1px solid rgba(239, 68, 68, 0.2);
+      padding: 0.5rem 1.5rem;
+      font-size: 0.8rem;
+      color: #fca5a5;
+      display: flex;
+      align-items: center;
+      gap: 0.5rem;
+    }
+
+    /* Layout */
+    .main-container {
+      display: grid;
+      grid-template-columns: 420px 1fr;
+      gap: 1.25rem;
+      padding: 1.25rem 1.5rem;
+      flex: 1;
+    }
+
+    /* Cards */
+    .panel {
+      background: var(--card-bg);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 1.25rem;
+      display: flex;
+      flex-direction: column;
+      gap: 1rem;
+    }
+    .panel-title {
+      font-size: 0.95rem;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+      color: var(--text-muted);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+    }
+
+    /* Inputs */
+    .form-group {
+      display: flex;
+      flex-direction: column;
+      gap: 0.4rem;
+    }
+    label {
+      font-size: 0.8rem;
+      font-weight: 600;
+      color: var(--text-muted);
+    }
+    input, select {
+      background: #090a0f;
+      border: 1px solid var(--border);
+      color: var(--text);
+      padding: 0.6rem 0.8rem;
+      border-radius: 6px;
+      font-family: inherit;
+      font-size: 0.85rem;
+    }
+    input:focus, select:focus {
+      outline: none;
+      border-color: var(--red);
+      box-shadow: 0 0 0 2px var(--red-glow);
+    }
+
+    /* Scenario List */
+    .scenario-list {
+      display: flex;
+      flex-direction: column;
+      gap: 0.65rem;
+      max-height: 380px;
+      overflow-y: auto;
+      padding-right: 0.25rem;
+    }
+    .scenario-card {
+      background: #171926;
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      padding: 0.85rem;
+      cursor: pointer;
+      transition: all 0.15s;
+    }
+    .scenario-card:hover {
+      border-color: rgba(239, 68, 68, 0.4);
+      background: #1c1f30;
+    }
+    .scenario-card.active {
+      border-color: var(--red);
+      background: rgba(239, 68, 68, 0.08);
+      box-shadow: 0 0 10px var(--red-glow);
+    }
+    .sc-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 0.35rem;
+    }
+    .sc-name {
+      font-weight: 600;
+      font-size: 0.9rem;
+    }
+    .sc-badge {
+      font-size: 0.7rem;
+      font-family: var(--font-mono);
+      background: rgba(239, 68, 68, 0.15);
+      color: #fca5a5;
+      padding: 0.15rem 0.4rem;
+      border-radius: 4px;
+    }
+    .sc-desc {
+      font-size: 0.78rem;
+      color: var(--text-muted);
+      line-height: 1.35;
+    }
+
+    /* Buttons */
+    .btn-launch {
+      background: var(--red);
+      color: #fff;
+      border: none;
+      border-radius: 6px;
+      padding: 0.75rem 1rem;
+      font-weight: 700;
+      font-size: 0.9rem;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 0.5rem;
+      transition: background 0.2s;
+    }
+    .btn-launch:hover:not(:disabled) {
+      background: #dc2626;
+      box-shadow: 0 0 14px var(--red-glow);
+    }
+    .btn-launch:disabled {
+      opacity: 0.5;
+      cursor: not-allowed;
+    }
+
+    /* Right Column Stats & Terminal */
+    .telemetry-row {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 1rem;
+    }
+    .stat-box {
+      background: #171926;
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      padding: 0.85rem 1rem;
+    }
+    .stat-label {
+      font-size: 0.75rem;
+      color: var(--text-muted);
+      margin-bottom: 0.35rem;
+    }
+    .stat-value {
+      font-size: 1.5rem;
+      font-weight: 800;
+      font-family: var(--font-mono);
+    }
+    .stat-value.red { color: var(--red); }
+    .stat-value.green { color: var(--green); }
+    .stat-value.amber { color: var(--amber); }
+
+    /* Terminal Console */
+    .terminal-container {
+      background: #090a0f;
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      display: flex;
+      flex-direction: column;
+      flex: 1;
+      min-height: 400px;
+      font-family: var(--font-mono);
+      font-size: 0.8rem;
+      overflow: hidden;
+    }
+    .terminal-header {
+      background: #11131c;
+      padding: 0.5rem 0.85rem;
+      border-bottom: 1px solid var(--border);
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      color: var(--text-muted);
+      font-size: 0.75rem;
+    }
+    .terminal-body {
+      padding: 0.85rem;
+      overflow-y: auto;
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      gap: 0.35rem;
+    }
+    .log-line {
+      display: flex;
+      align-items: baseline;
+      gap: 0.6rem;
+      line-height: 1.4;
+    }
+    .log-ts { color: #64748b; font-size: 0.72rem; }
+    .log-method { font-weight: 700; color: #38bdf8; }
+    .log-path { color: #f1f5f9; }
+    .log-status { font-weight: 700; }
+    .log-status.status-200 { color: var(--green); }
+    .log-status.status-401 { color: var(--amber); }
+    .log-status.status-403 { color: var(--red); }
+    .log-status.status-404 { color: #94a3b8; }
+    .log-status.blocked {
+      background: rgba(239, 68, 68, 0.2);
+      color: #f87171;
+      padding: 0 0.3rem;
+      border-radius: 3px;
+    }
+    .log-ms { color: #64748b; font-size: 0.72rem; margin-left: auto; }
+  </style>
+</head>
+<body>
+
+  <header>
+    <div class="logo-area">
+      <span class="badge-red">REDLAB</span>
+      <span class="brand-title">Adversary Simulation Console</span>
+      <span class="brand-sub">Sentinel-X Threat Engine</span>
+    </div>
+    <div class="nav-links">
+      <a href="http://127.0.0.1:8000" target="_blank" class="defense-link">Open Defense Center (Port 8000) &rarr;</a>
+    </div>
+  </header>
+
+  <div class="safety-banner">
+    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+      <path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/>
+      <line x1="12" y1="9" x2="12" y2="13"/>
+      <line x1="12" y1="17" x2="12.01" y2="17"/>
+    </svg>
+    <span><strong>SAFE SANDBOX ENVIRONMENT:</strong> All payloads are inert markers. Only local/private destinations are permitted.</span>
+  </div>
+
+  <main class="main-container">
+    <!-- Left Configuration Panel -->
+    <div class="panel">
+      <div class="panel-title">
+        <span>Attack Scenarios</span>
+        <span id="scenarioCount" style="font-size:0.75rem;">Loading...</span>
+      </div>
+
+      <div class="scenario-list" id="scenarioList">
+        <!-- Rendered by JS -->
+      </div>
+
+      <div class="form-group">
+        <label>Target URL (Defense Center /lab/*)</label>
+        <input type="text" id="targetUrl" value="http://127.0.0.1:8000">
+      </div>
+
+      <div class="form-group">
+        <label>Dissemination Speed</label>
+        <select id="delaySelect">
+          <option value="0.05">Fast Burst (50ms interval)</option>
+          <option value="0.15" selected>Standard Emulation (150ms interval)</option>
+          <option value="0.4">Stealth / Slow (400ms interval)</option>
+        </select>
+      </div>
+
+      <button class="btn-launch" id="launchBtn" onclick="runSelectedScenario()">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+          <polygon points="5 3 19 12 5 21 5 3"/>
+        </svg>
+        <span>Launch Attack Simulation</span>
+      </button>
+    </div>
+
+    <!-- Right Telemetry & Console Panel -->
+    <div class="panel" style="gap: 1.25rem;">
+      <div class="telemetry-row">
+        <div class="stat-box">
+          <div class="stat-label">Events Dispatched</div>
+          <div class="stat-value" id="statDispatched">0</div>
+        </div>
+        <div class="stat-box">
+          <div class="stat-label">Events Blocked</div>
+          <div class="stat-value red" id="statBlocked">0</div>
+        </div>
+        <div class="stat-box">
+          <div class="stat-label">Target Response Avg</div>
+          <div class="stat-value amber" id="statAvgLatency">0 ms</div>
+        </div>
+        <div class="stat-box">
+          <div class="stat-label">Simulation Status</div>
+          <div class="stat-value green" id="statStatus">IDLE</div>
+        </div>
+      </div>
+
+      <div class="terminal-container">
+        <div class="terminal-header">
+          <span>LIVE ADVERSARY EVENT LOG</span>
+          <span id="activeScenarioLabel">No scenario running</span>
+        </div>
+        <div class="terminal-body" id="terminalBody">
+          <div class="log-line" style="color: #64748b;">
+            <span>[READY] Select an attack scenario and click Launch to execute.</span>
+          </div>
+        </div>
+      </div>
+    </div>
+  </main>
+
+  <script>
+    let scenarios = [];
+    let selectedScenarioId = "auth_brute_force";
+
+    async function loadScenarios() {
+      try {
+        const res = await fetch("/api/scenarios");
+        const data = await res.json();
+        scenarios = data.scenarios || [];
+        renderScenarios();
+      } catch (err) {
+        console.error("Error loading scenarios:", err);
+      }
+    }
+
+    function renderScenarios() {
+      const container = document.getElementById("scenarioList");
+      container.innerHTML = "";
+      document.getElementById("scenarioCount").textContent = `${scenarios.length} Available`;
+
+      scenarios.forEach(sc => {
+        const card = document.createElement("div");
+        card.className = `scenario-card ${sc.id === selectedScenarioId ? 'active' : ''}`;
+        card.onclick = () => selectScenario(sc.id);
+        card.innerHTML = `
+          <div class="sc-header">
+            <span class="sc-name">${sc.name}</span>
+            <span class="sc-badge">${sc.mitre_id}</span>
+          </div>
+          <div class="sc-desc">${sc.description}</div>
+          <div style="font-size:0.72rem; color:#64748b; margin-top:0.4rem;">
+            Tactic: <strong>${sc.tactic}</strong> &bull; ${sc.step_count} Steps
+          </div>
+        `;
+        container.appendChild(card);
+      });
+    }
+
+    function selectScenario(id) {
+      selectedScenarioId = id;
+      renderScenarios();
+    }
+
+    function appendLog(line) {
+      const body = document.getElementById("terminalBody");
+      const div = document.createElement("div");
+      div.className = "log-line";
+
+      const now = new Date().toLocaleTimeString();
+      const statusClass = line.blocked ? "blocked" : `status-${line.status_code}`;
+      const statusTag = line.blocked ? "BLOCKED BY SOC" : line.status_code;
+
+      div.innerHTML = `
+        <span class="log-ts">[${now}]</span>
+        <span class="log-method">${line.method}</span>
+        <span class="log-path">${line.endpoint}</span>
+        <span class="log-status ${statusClass}">[${statusTag}]</span>
+        <span class="log-ms">${line.elapsed_ms}ms</span>
+      `;
+      body.appendChild(div);
+      body.scrollTop = body.scrollHeight;
+    }
+
+    async function runSelectedScenario() {
+      const btn = document.getElementById("launchBtn");
+      const targetUrl = document.getElementById("targetUrl").value.trim();
+      const delay = parseFloat(document.getElementById("delaySelect").value);
+
+      btn.disabled = true;
+      document.getElementById("statStatus").textContent = "RUNNING";
+      document.getElementById("statStatus").className = "stat-value red";
+      document.getElementById("activeScenarioLabel").textContent = `Executing: ${selectedScenarioId}`;
+
+      try {
+        const res = await fetch("/api/run", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            scenario: selectedScenarioId,
+            target_url: targetUrl,
+            delay_seconds: delay
+          })
+        });
+
+        if (!res.ok) {
+          const errData = await res.json();
+          alert(`Simulation error: ${errData.detail || res.statusText}`);
+          return;
+        }
+
+        const data = await res.json();
+        let totalMs = 0;
+        data.steps.forEach(step => {
+          appendLog(step);
+          totalMs += step.elapsed_ms;
+        });
+
+        document.getElementById("statDispatched").textContent = data.events_sent;
+        document.getElementById("statBlocked").textContent = data.events_blocked;
+        const avgMs = data.steps.length ? Math.round(totalMs / data.steps.length) : 0;
+        document.getElementById("statAvgLatency").textContent = `${avgMs} ms`;
+        document.getElementById("statStatus").textContent = "COMPLETED";
+        document.getElementById("statStatus").className = "stat-value green";
+
+      } catch (err) {
+        alert("Failed to contact REDLAB simulation engine: " + err.message);
+      } finally {
+        btn.disabled = false;
+      }
+    }
+
+    loadScenarios();
+  </script>
+</body>
+</html>
