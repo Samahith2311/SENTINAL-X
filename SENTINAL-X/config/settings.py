@@ -9,6 +9,8 @@ import secrets
 from pathlib import Path
 from typing import List
 
+BASE_DIR = Path(__file__).resolve().parent.parent
+
 
 def _csv(val: str) -> List[str]:
     """Split a comma-separated environment variable into a list, filtering blanks."""
@@ -16,11 +18,13 @@ def _csv(val: str) -> List[str]:
 
 
 class Settings:
+    BASE_DIR: Path = BASE_DIR
+
     # Core
     secret_key: str = os.getenv("SECRET_KEY", secrets.token_hex(32))
     database_url: str = os.getenv(
         "DATABASE_URL",
-        "sqlite:///./data/sentinel_x.db",
+        f"sqlite:///{BASE_DIR.as_posix()}/data/sentinel_x.db",
     )
     log_level: str = os.getenv("LOG_LEVEL", "INFO").upper()
 
@@ -89,7 +93,8 @@ class Settings:
 
     # Threat intelligence
     ti_offline_indicator_file: str = os.getenv(
-        "TI_OFFLINE_INDICATOR_FILE", "data/threat_intel/indicators.json"
+        "TI_OFFLINE_INDICATOR_FILE",
+        str(BASE_DIR / "data" / "threat_intel" / "indicators.json"),
     )
     cisa_kev_url: str = os.getenv(
         "CISA_KEV_URL",
@@ -117,7 +122,10 @@ class Settings:
     legal_governing_law: str = os.getenv("LEGAL_GOVERNING_LAW", "")
 
     # ATT&CK dataset
-    attack_dataset_path: str = "data/attack/attack_enterprise.json"
+    attack_dataset_path: str = os.getenv(
+        "ATTACK_DATASET_PATH",
+        str(BASE_DIR / "data" / "attack" / "attack_enterprise.json"),
+    )
 
     # Risk level thresholds — single source of truth used by backend and frontend
     risk_levels = {

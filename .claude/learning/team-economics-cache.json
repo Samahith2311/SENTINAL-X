@@ -1,0 +1,20 @@
+{
+  "version": 1,
+  "computedAt": "2026-10-05T14:51:07.109Z",
+  "fingerprint": {
+    "gitHead": "4ade198423d7861d4cf6edb88df44becbb38b350",
+    "skillsHash": "3ece938b17e853e186105ee2c383615699fc498dae509adad0164157a3291f9d",
+    "attributionHash": "1791211852090.2793:164|missing"
+  },
+  "skillAuthors": [],
+  "teamEconomics": {
+    "workspaceCostUsd": 0,
+    "estimatedMinutesSaved": 0,
+    "estimatedValueUsd": 0,
+    "netRoi": 0,
+    "netRoiBand": "LOW",
+    "skillCount": 0,
+    "byRepo": [],
+    "bySkillOwner": []
+  }
+}

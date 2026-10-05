@@ -1,0 +1,42 @@
+{
+  "version": 1,
+  "profileType": "solo-dev",
+  "detectedFrom": {
+    "gitRemotes": [
+      "https://github.com/Samahith2311/SENTINAL-X.git"
+    ],
+    "teamSize": "solo",
+    "aiTools": [
+      "claude"
+    ],
+    "budgetPattern": "none",
+    "hasSharedClaudeSkills": false,
+    "isGitRepo": true,
+    "branchCount": 1,
+    "trackedFileCount": 85,
+    "repoSizeKb": 0,
+    "commitsLast30d": 2,
+    "commitsTotal": 2,
+    "projectAgeDays": 1,
+    "authorCount30d": 1,
+    "activityLevel": "low",
+    "hasAidlcWorkflow": false,
+    "hasPendingProfileInit": false,
+    "remoteReachable": true,
+    "remoteOriginUrl": "https://github.com/Samahith2311/SENTINAL-X.git",
+    "remoteBranchCount": 1,
+    "remoteAuthors30d": 1,
+    "upstreamAhead": 0,
+    "upstreamBehind": 0,
+    "remoteProbeSource": "cache"
+  },
+  "enabledFeatures": {
+    "autoOptimizer": false
+  },
+  "costTracking": "minimal",
+  "confidence": 0.72,
+  "detectedAt": "2026-10-05T14:50:53.509Z",
+  "appliedAt": "2026-10-05T14:51:10.707Z",
+  "userPlan": "accept-detected",
+  "rationale": "Git analysis: 45 tracked files, 1 branch (1 local, 1 remote), 2 commits (2 last 30d), 1 author (30d), low activity, 1d old. Remote git (https://github.com/Samahith2311/SENTINAL-X.git): 1 remote branch, 1 remote author (30d), via cache. Solo, low-intensity product — branch profiles with token-saving focus."
+}

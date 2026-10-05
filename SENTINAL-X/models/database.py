@@ -11,12 +11,19 @@ from sqlalchemy.orm import DeclarativeBase, sessionmaker
 
 from config.settings import settings
 
-# Ensure the data directory exists before SQLite tries to open the file.
-_db_path = settings.database_url.replace("sqlite:///", "")
-Path(_db_path).parent.mkdir(parents=True, exist_ok=True)
+db_url = settings.database_url
+if db_url.startswith("sqlite:///"):
+    sqlite_file = db_url.replace("sqlite:///", "")
+    db_path = Path(sqlite_file)
+    if not db_path.is_absolute():
+        db_path = (settings.BASE_DIR / db_path).resolve()
+    db_path.parent.mkdir(parents=True, exist_ok=True)
+    engine_url = f"sqlite:///{db_path.as_posix()}"
+else:
+    engine_url = db_url
 
 engine = create_engine(
-    settings.database_url,
+    engine_url,
     connect_args={"check_same_thread": False},  # Required for SQLite
     echo=False,
 )

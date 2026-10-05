@@ -7,26 +7,27 @@ from __future__ import annotations
 
 import logging
 import os
-import socket
 from contextlib import asynccontextmanager
 from pathlib import Path
 
 from dotenv import load_dotenv
 
 # Load .env before importing settings
-_env_file = Path(__file__).parent.parent / ".env"
+_base_dir = Path(__file__).resolve().parent.parent
+_env_file = _base_dir / ".env"
 if _env_file.exists():
     load_dotenv(_env_file)
 else:
-    load_dotenv(Path(__file__).parent.parent / ".env.example")
+    load_dotenv(_base_dir / ".env.example")
 
 from fastapi import FastAPI, Request, Response
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import FileResponse, HTMLResponse
+from fastapi.responses import FileResponse, HTMLResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 
 from config.settings import settings
 from models.database import Base, engine
+from services.ip_utils import detect_lan_ip
 from backend.routers import (
     lab,
     events,
@@ -53,6 +54,20 @@ logging.basicConfig(
 logger = logging.getLogger("sentinel_x")
 
 
+def get_allowed_origins() -> list[str]:
+    lan_ip = detect_lan_ip(settings.lan_ip_override)
+    origins = set()
+    for o in settings.redlab_origins:
+        if o and o.strip():
+            origins.add(o.strip().rstrip("/"))
+    # Add local and LAN REDLAB origins (port 9000)
+    origins.add("http://localhost:9000")
+    origins.add("http://127.0.0.1:9000")
+    if lan_ip and lan_ip != "127.0.0.1":
+        origins.add(f"http://{lan_ip}:9000")
+    return sorted(list(origins))
+
+
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     # Create tables
@@ -60,30 +75,17 @@ async def lifespan(app: FastAPI):
     logger.info("Database tables created/verified")
 
     # Print LAN IP at startup
-    lan_ip = _detect_lan_ip()
-    logger.info("=" * 60)
-    logger.info("Sentinel-X Defense Center")
-    logger.info("  Local:  http://127.0.0.1:8000")
-    logger.info("  LAN:    http://%s:8000", lan_ip)
-    logger.info("  API docs: http://127.0.0.1:8000/docs")
-    logger.info("=" * 60)
+    lan_ip = detect_lan_ip(settings.lan_ip_override)
+    logger.info("=" * 64)
+    logger.info("  SENTINEL-X DEFENSE CENTER")
+    logger.info("  Local:   http://127.0.0.1:8000")
+    logger.info("  LAN:     http://%s:8000", lan_ip)
+    logger.info("  API Doc: http://127.0.0.1:8000/docs")
+    logger.info("=" * 64)
 
     yield
 
-    logger.info("Sentinel-X shutting down")
-
-
-def _detect_lan_ip() -> str:
-    if settings.lan_ip_override:
-        return settings.lan_ip_override
-    try:
-        s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
-        s.connect(("8.8.8.8", 80))
-        ip = s.getsockname()[0]
-        s.close()
-        return ip
-    except Exception:
-        return "127.0.0.1"
+    logger.info("Sentinel-X Defense Center shutting down")
 
 
 app = FastAPI(
@@ -98,7 +100,7 @@ app = FastAPI(
 # ── CORS — only REDLAB origins, explicit methods/headers ─────────────────────
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=settings.redlab_origins,
+    allow_origins=get_allowed_origins(),
     allow_credentials=False,
     allow_methods=["GET", "POST", "OPTIONS"],
     allow_headers=[
@@ -108,9 +110,12 @@ app.add_middleware(
         "X-Lab-Step",
         "X-Lab-Simulated-UA",
         "X-Forwarded-For",
+        "X-Session-Token",
+        "X-CSRF-Token",
     ],
     expose_headers=["X-Request-Id"],
 )
+
 
 # ── Security headers middleware ───────────────────────────────────────────────
 @app.middleware("http")
@@ -121,21 +126,20 @@ async def security_headers(request: Request, call_next):
     response.headers["X-XSS-Protection"] = "0"
     response.headers["Referrer-Policy"] = "strict-origin-when-cross-origin"
     response.headers["Permissions-Policy"] = "geolocation=(), camera=(), microphone=()"
-    # CSP allows vendored local assets only
     response.headers["Content-Security-Policy"] = (
         "default-src 'self'; "
-        "script-src 'self'; "
+        "script-src 'self' 'unsafe-inline'; "
         "style-src 'self' 'unsafe-inline'; "
         "font-src 'self'; "
         "img-src 'self' data:; "
-        "connect-src 'self'; "
+        "connect-src 'self' http: https:; "
         "frame-ancestors 'none';"
     )
     return response
 
 
 # ── Static files ──────────────────────────────────────────────────────────────
-_static_dir = Path(__file__).parent.parent / "frontend" / "defense" / "static"
+_static_dir = _base_dir / "frontend" / "defense" / "static"
 if _static_dir.exists():
     app.mount("/static", StaticFiles(directory=str(_static_dir)), name="static")
 
@@ -159,7 +163,7 @@ app.include_router(settings_router.router, prefix="/api/settings", tags=["settin
 
 
 # ── SPA fallback — serve the defense center HTML ──────────────────────────────
-_frontend_index = Path(__file__).parent.parent / "frontend" / "defense" / "index.html"
+_frontend_index = _base_dir / "frontend" / "defense" / "index.html"
 
 
 @app.get("/", response_class=HTMLResponse, include_in_schema=False)
@@ -167,8 +171,7 @@ _frontend_index = Path(__file__).parent.parent / "frontend" / "defense" / "index
 async def serve_spa(request: Request, full_path: str = ""):
     # Don't intercept API or lab routes
     if full_path.startswith(("api/", "auth/", "lab/", "stream/", "health/", "docs", "redoc", "static/")):
-        from fastapi.responses import JSONResponse
         return JSONResponse({"detail": "Not found"}, status_code=404)
     if _frontend_index.exists():
         return FileResponse(str(_frontend_index))
-    return HTMLResponse("<h1>Sentinel-X</h1><p>Frontend not built yet.</p>")
+    return HTMLResponse("<h1>Sentinel-X</h1><p>Frontend loading...</p>")

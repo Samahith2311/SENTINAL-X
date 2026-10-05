@@ -1,0 +1,36 @@
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+.pytest_cache/
+.coverage
+htmlcov/
+
+# Environments & secrets
+.env
+.env.local
+.env.*.local
+*.pem
+*.key
+
+# SQLite runtime databases
+*.db
+*.db-shm
+*.db-wal
+SENTINAL-X/data/*.db
+SENTINAL-X/data/*.db-shm
+SENTINAL-X/data/*.db-wal
+
+# Archives & binaries
+SENTINAL-X.zip
+
+# Logs
+*.log
+logs/
+
+# OS / Editor
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/

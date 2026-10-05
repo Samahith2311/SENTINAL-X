@@ -1,8 +1,8 @@
 """
 backend/routers/lab.py — Decoy /lab/* endpoints.
 
-All routes return inert, fixed responses.  They never execute attacker-supplied
-input as SQL, shell commands, JavaScript or templates.
+All routes return inert, fixed responses. They never execute attacker-supplied
+input as SQL, shell commands, JavaScript, or templates.
 
 Route list:
   POST /lab/login       — auth burst target
@@ -27,7 +27,6 @@ from sqlalchemy.orm import Session
 
 from config.settings import settings
 from models.database import get_db
-from services.containment import is_blocked
 from services.ingest import ingest_event
 from services.ip_utils import resolve_source_ip
 
@@ -54,6 +53,9 @@ async def _build_and_ingest(
     lab_scenario = request.headers.get("x-lab-scenario", "")[:128]
     lab_step = request.headers.get("x-lab-step", "")[:128]
 
+    dest_port = request.url.port or (443 if request.url.scheme == "https" else 8000)
+    protocol = f"HTTP/{request.scope.get('http_version', '1.1')}"
+
     body_excerpt = (extra_body or "")[:MAX_BODY_EXCERPT]
 
     raw = {
@@ -66,14 +68,35 @@ async def _build_and_ingest(
         "lab_run_id": lab_run_id,
         "lab_scenario": lab_scenario,
         "lab_step": lab_step,
+        "protocol": protocol,
+        "dest_port": dest_port,
+        "xff_header": xff,
+        "xff_trusted": xff_trusted,
     }
     result = await ingest_event(raw, db)
     return source_ip, result
 
 
-def _blocked_response() -> JSONResponse:
+def _blocked_response(result: dict, source_ip: str) -> JSONResponse:
+    status_code = result.get("status_code", 403)
+    if status_code == 429:
+        return JSONResponse(
+            {
+                "detail": "Rate limit exceeded. Source is contained by Sentinel-X.",
+                "source_ip": source_ip,
+                "action": "blocked",
+                "status_code": 429,
+            },
+            status_code=429,
+        )
     return JSONResponse(
-        {"detail": "Request blocked by Sentinel-X containment."},
+        {
+            "detail": "Request blocked by Sentinel-X containment.",
+            "source_ip": source_ip,
+            "action": "blocked",
+            "incident_id": result.get("incident_id"),
+            "status_code": 403,
+        },
         status_code=403,
     )
 
@@ -86,19 +109,26 @@ async def whoami(request: Request, db: Session = Depends(get_db)):
     source_ip, xff_trusted = resolve_source_ip(peer, xff, settings.trusted_proxies)
     return {
         "source_ip": source_ip,
+        "peer_ip": peer,
         "xff_trusted": xff_trusted,
         "timestamp": datetime.now(timezone.utc).isoformat(),
     }
 
 
 @router.post("/login")
-async def decoy_login(request: Request, db: Session = Depends(get_db)):
+async def decoy_login(
+    request: Request,
+    db: Session = Depends(get_db),
+    x_lab_simulated_ua: Optional[str] = Header(None),
+):
     """Decoy login endpoint. Always returns 401. No real authentication happens."""
     body_bytes = await request.body()
     body_excerpt = body_bytes.decode("utf-8", errors="replace")[:MAX_BODY_EXCERPT]
-    source_ip, result = await _build_and_ingest(request, db, extra_body=body_excerpt)
+    source_ip, result = await _build_and_ingest(
+        request, db, simulated_ua=x_lab_simulated_ua, extra_body=body_excerpt
+    )
     if result.get("blocked"):
-        return _blocked_response()
+        return _blocked_response(result, source_ip)
     return JSONResponse(
         {"detail": "Invalid credentials. (Decoy endpoint — always rejects.)"},
         status_code=401,
@@ -113,13 +143,12 @@ async def decoy_search(
     x_lab_simulated_ua: Optional[str] = Header(None),
 ):
     """Decoy search endpoint for injection-marker testing."""
-    # Truncate and store query as body excerpt — never executed
     q_safe = q[:MAX_BODY_EXCERPT]
     source_ip, result = await _build_and_ingest(
         request, db, simulated_ua=x_lab_simulated_ua, extra_body=q_safe
     )
     if result.get("blocked"):
-        return _blocked_response()
+        return _blocked_response(result, source_ip)
     return JSONResponse({"results": [], "total": 0, "query": "[sanitized]"})
 
 
@@ -134,7 +163,7 @@ async def decoy_ping(
         request, db, simulated_ua=x_lab_simulated_ua
     )
     if result.get("blocked"):
-        return JSONResponse({"detail": "Rate limited."}, status_code=429)
+        return _blocked_response(result, source_ip)
     return {"pong": True, "ts": datetime.now(timezone.utc).isoformat()}
 
 
@@ -150,8 +179,7 @@ async def decoy_api_items(
         request, db, simulated_ua=x_lab_simulated_ua
     )
     if result.get("blocked"):
-        return _blocked_response()
-    # Always return an empty decoy response — no real data
+        return _blocked_response(result, source_ip)
     return {"items": [], "total": 0, "page": 1}
 
 
@@ -165,11 +193,17 @@ async def decoy_api_items(
 @router.get("/phpmyadmin")
 @router.get("/.git")
 @router.get("/api/v1/internal")
-async def decoy_sensitive(request: Request, db: Session = Depends(get_db)):
+async def decoy_sensitive(
+    request: Request,
+    db: Session = Depends(get_db),
+    x_lab_simulated_ua: Optional[str] = Header(None),
+):
     """Sensitive decoy paths — always return 404."""
-    source_ip, result = await _build_and_ingest(request, db)
+    source_ip, result = await _build_and_ingest(
+        request, db, simulated_ua=x_lab_simulated_ua
+    )
     if result.get("blocked"):
-        return _blocked_response()
+        return _blocked_response(result, source_ip)
     return JSONResponse({"detail": "Not found."}, status_code=404)
 
 
@@ -180,10 +214,10 @@ async def decoy_catch_all(
     db: Session = Depends(get_db),
     x_lab_simulated_ua: Optional[str] = Header(None),
 ):
-    """Catch-all decoy. Returns 403 for unlisted paths."""
+    """Catch-all decoy. Returns 403 for unlisted lab paths."""
     source_ip, result = await _build_and_ingest(
         request, db, simulated_ua=x_lab_simulated_ua
     )
     if result.get("blocked"):
-        return _blocked_response()
+        return _blocked_response(result, source_ip)
     return JSONResponse({"detail": "Forbidden."}, status_code=403)

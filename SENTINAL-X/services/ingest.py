@@ -1,15 +1,15 @@
 """
 services/ingest.py — Core event ingestion pipeline.
 
-Receives a raw request event dict, runs all detection rules, scores risk,
-persists everything, and fires SSE broadcasts.
+Receives raw request metadata, evaluates detection rules against database-backed sliding windows,
+computes explainable risk scores, correlates campaigns, persists events and network telemetry,
+enforces containment, and broadcasts real-time SSE updates.
 """
 from __future__ import annotations
 
 import html
 import logging
-import time
-from datetime import datetime, timezone
+from datetime import datetime, timezone, timedelta
 from typing import Any, Dict, List, Optional
 
 from sqlalchemy.orm import Session
@@ -25,23 +25,19 @@ from detection.rules import (
     check_api_abuse,
     check_multistage,
 )
-from models.tables import Event, Alert, Detection, BlockedSource, Incident
+from models.tables import Event, NetworkEvent, Alert, Detection, BlockedSource, Incident
 from services import event_bus
 from services.risk_engine import compute_risk, risk_level
 from services.correlation import correlate_event
+from services.containment import is_blocked, apply_block
 
 logger = logging.getLogger(__name__)
-
-# In-memory sliding window: source_ip → list of {ts, endpoint, method}
-_source_windows: Dict[str, List[Dict]] = {}
-# source_ip → list of rule names fired in correlation window
-_fired_rules: Dict[str, List[str]] = {}
 
 
 def _truncate(s: Optional[str], max_len: int = 512) -> Optional[str]:
     if s is None:
         return None
-    return s[:max_len]
+    return str(s)[:max_len]
 
 
 def _escape(s: Optional[str]) -> Optional[str]:
@@ -50,38 +46,10 @@ def _escape(s: Optional[str]) -> Optional[str]:
     return html.escape(str(s))
 
 
-def _get_window(source_ip: str) -> List[Dict]:
-    return _source_windows.get(source_ip, [])
-
-
-def _update_window(source_ip: str, entry: Dict) -> None:
-    window = _source_windows.setdefault(source_ip, [])
-    window.append(entry)
-    # Prune entries older than the longest detection window
-    max_window = max(
-        settings.auth_burst_window_seconds,
-        settings.recon_window_seconds,
-        settings.rate_abuse_window_seconds,
-        settings.api_abuse_window_seconds,
-    )
-    cutoff = time.time() - max_window
-    _source_windows[source_ip] = [e for e in window if e.get("ts", 0) >= cutoff]
-
-
-def _update_fired_rules(source_ip: str, rule_name: str) -> List[str]:
-    fired = _fired_rules.setdefault(source_ip, [])
-    fired.append(rule_name)
-    cutoff = time.time() - settings.correlation_window_seconds
-    _fired_rules[source_ip] = [r for r in fired if True]  # Rule names don't have timestamps here
-    # Simplified: keep all rules fired per source, cleared on incident close
-    return _fired_rules[source_ip]
-
-
 async def ingest_event(raw: Dict[str, Any], db: Session) -> Dict[str, Any]:
     """
     Process one inbound lab event end-to-end.
-
-    Returns a summary dict suitable for the SSE broadcast.
+    Returns a summary dict suitable for caller responses and SSE broadcasts.
     """
     ingest_ts = datetime.now(timezone.utc)
 
@@ -95,19 +63,109 @@ async def ingest_event(raw: Dict[str, Any], db: Session) -> Dict[str, Any]:
     lab_scenario = _truncate(raw.get("lab_scenario"), 128)
     lab_step = _truncate(raw.get("lab_step"), 128)
 
-    # Check if source is blocked
-    blocked = db.query(BlockedSource).filter(
-        BlockedSource.source_ip == source_ip,
-        BlockedSource.is_active == True,
-    ).first()
+    protocol = _truncate(raw.get("protocol", "HTTP/1.1"), 16)
+    dest_port = raw.get("dest_port", 8000)
+    xff_header = _truncate(raw.get("xff_header"), 512)
+    xff_trusted = bool(raw.get("xff_trusted", False))
 
-    if blocked:
-        # Return 403 signal — caller enforces this
-        return {
-            "blocked": True,
+    # 1. Check if source is blocked (with request-time TTL expiry verification)
+    source_is_blocked = is_blocked(source_ip, db)
+
+    if source_is_blocked:
+        block_rec = db.query(BlockedSource).filter(
+            BlockedSource.source_ip == source_ip,
+            BlockedSource.is_active == True,
+        ).first()
+
+        status_code = 429 if (block_rec and block_rec.rule_name == "rate_abuse") else 403
+        rule_name = block_rec.rule_name if block_rec else "containment"
+        incident_id = block_rec.incident_id if block_rec else None
+
+        # PRESERVE TELEMETRY: Record event for blocked request
+        event_row = Event(
+            timestamp=ingest_ts,
+            source_ip=source_ip,
+            event_type=lab_scenario or "lab_request",
+            endpoint=endpoint,
+            method=method,
+            user_agent=user_agent,
+            simulated_ua=simulated_ua,
+            status_code=status_code,
+            severity="high",
+            risk_score=50,
+            detection_rule=rule_name,
+            action="blocked",
+            lab_run_id=lab_run_id,
+            lab_scenario=lab_scenario,
+            lab_step=lab_step,
+            body_excerpt=body_excerpt,
+            metadata_={
+                "blocked_reason": block_rec.reason if block_rec else "Contained source",
+                "incident_id": incident_id,
+            },
+            ingest_received_at=ingest_ts,
+            alert_committed_at=ingest_ts,
+        )
+        db.add(event_row)
+        db.flush()
+
+        # Network event record
+        net_row = NetworkEvent(
+            event_id=event_row.id,
+            protocol=protocol,
+            dest_port=dest_port,
+            xff_header=xff_header,
+            xff_trusted=xff_trusted,
+            created_at=ingest_ts,
+        )
+        db.add(net_row)
+        db.commit()
+
+        summary = {
+            "event_id": event_row.id,
+            "timestamp": ingest_ts.isoformat(),
             "source_ip": source_ip,
-            "incident_id": blocked.incident_id,
+            "endpoint": endpoint,
+            "method": method,
+            "severity": "high",
+            "detection_rule": rule_name,
+            "risk_score": 50,
+            "action": "blocked",
+            "incident_id": incident_id,
+            "status_code": status_code,
+            "blocked": True,
+            "detection_latency_ms": 0,
         }
+        await event_bus.broadcast("event", summary)
+        await event_bus.broadcast("containment", summary)
+        return summary
+
+    # 2. Database-backed sliding window for pure detection rules
+    max_window_sec = max(
+        settings.auth_burst_window_seconds,
+        settings.recon_window_seconds,
+        settings.rate_abuse_window_seconds,
+        settings.api_abuse_window_seconds,
+    )
+    window_cutoff = ingest_ts - timedelta(seconds=max_window_sec)
+    past_events = db.query(Event).filter(
+        Event.source_ip == source_ip,
+        Event.timestamp >= window_cutoff,
+    ).order_by(Event.timestamp.asc()).all()
+
+    window: List[Dict[str, Any]] = []
+    for e in past_events:
+        ts = e.timestamp
+        if ts.tzinfo is None:
+            ts = ts.replace(tzinfo=timezone.utc)
+        window.append({
+            "ts": ts.timestamp(),
+            "endpoint": e.endpoint,
+            "method": e.method,
+            "user_agent": e.user_agent,
+            "simulated_ua": e.simulated_ua,
+            "body_excerpt": e.body_excerpt,
+        })
 
     event_dict = {
         "ts": ingest_ts.timestamp(),
@@ -117,9 +175,8 @@ async def ingest_event(raw: Dict[str, Any], db: Session) -> Dict[str, Any]:
         "simulated_ua": simulated_ua,
         "body_excerpt": body_excerpt,
     }
-    window = _get_window(source_ip)
 
-    # Run all detection rules
+    # 3. Evaluate independent detection rules
     detections: List[DetectionResult] = []
     for check_fn in [
         lambda: check_auth_burst(source_ip, event_dict, window, ingest_ts),
@@ -127,22 +184,26 @@ async def ingest_event(raw: Dict[str, Any], db: Session) -> Dict[str, Any]:
         lambda: check_injection_marker(source_ip, event_dict, window, ingest_ts),
         lambda: check_rate_abuse(source_ip, event_dict, window, ingest_ts),
         lambda: check_suspicious_ua(source_ip, event_dict, window, ingest_ts),
-        lambda: check_api_burst(source_ip, event_dict, window, ingest_ts) if False else None,  # placeholder
         lambda: check_api_abuse(source_ip, event_dict, window, ingest_ts),
     ]:
-        result = check_fn()
-        if result:
-            detections.append(result)
+        res = check_fn()
+        if res:
+            detections.append(res)
 
-    # Multi-stage check
+    # 4. Multi-stage correlation evaluation (database-backed)
     fired_rule_names = [d.rule_name for d in detections]
-    if fired_rule_names:
-        all_fired = _update_fired_rules(source_ip, fired_rule_names[0])
-        ms = check_multistage(source_ip, all_fired, ingest_ts)
-        if ms:
-            detections.append(ms)
+    corr_cutoff = ingest_ts - timedelta(seconds=settings.correlation_window_seconds)
+    past_alerts = db.query(Alert.rule_name).filter(
+        Alert.source_ip == source_ip,
+        Alert.timestamp >= corr_cutoff,
+    ).distinct().all()
 
-    # Compute combined risk
+    all_active_categories = sorted(list(set([a[0] for a in past_alerts] + fired_rule_names)))
+    ms_result = check_multistage(source_ip, all_active_categories, ingest_ts)
+    if ms_result:
+        detections.append(ms_result)
+
+    # 5. Score risk and compute severity
     total_risk = 0
     all_factors: List[Dict] = []
     for det in detections:
@@ -152,9 +213,7 @@ async def ingest_event(raw: Dict[str, Any], db: Session) -> Dict[str, Any]:
     severity = risk_level(total_risk)
     primary_rule = detections[0].rule_name if detections else None
 
-    alert_committed_at = datetime.now(timezone.utc) if detections else None
-
-    # Persist event
+    # 6. Persist Event
     event_row = Event(
         timestamp=ingest_ts,
         source_ip=source_ip,
@@ -166,28 +225,35 @@ async def ingest_event(raw: Dict[str, Any], db: Session) -> Dict[str, Any]:
         severity=severity if detections else "info",
         risk_score=total_risk,
         detection_rule=primary_rule,
-        action="blocked" if blocked else ("detected" if detections else "allowed"),
+        action="detected" if detections else "allowed",
         lab_run_id=lab_run_id,
         lab_scenario=lab_scenario,
         lab_step=lab_step,
         body_excerpt=body_excerpt,
-        metadata_={"detections": [d.rule_name for d in detections]},
+        metadata_={
+            "detections": [d.rule_name for d in detections],
+            "factors": all_factors,
+        },
         ingest_received_at=ingest_ts,
-        alert_committed_at=alert_committed_at,
     )
     db.add(event_row)
     db.flush()
 
-    detection_latency_ms = None
-    if alert_committed_at and detections:
-        detection_latency_ms = int(
-            (alert_committed_at - ingest_ts).total_seconds() * 1000
-        )
+    # Network event record
+    net_row = NetworkEvent(
+        event_id=event_row.id,
+        protocol=protocol,
+        dest_port=dest_port,
+        xff_header=xff_header,
+        xff_trusted=xff_trusted,
+        created_at=ingest_ts,
+    )
+    db.add(net_row)
+    db.flush()
 
-    # Persist detections and alerts
-    alert_rows = []
+    # 7. Persist Alerts and Detections
+    alert_rows: List[Alert] = []
     for det in detections:
-        # Dedup: skip if same dedup_key exists within the window
         existing = db.query(Alert).filter(
             Alert.dedup_key == det.dedup_key,
             Alert.source_ip == source_ip,
@@ -195,11 +261,6 @@ async def ingest_event(raw: Dict[str, Any], db: Session) -> Dict[str, Any]:
         if existing:
             continue
 
-        _, scored_factors = compute_risk(
-            det.rule_name,
-            det.severity,
-            repeat_count=len(window),
-        )
         alert_row = Alert(
             event_id=event_row.id,
             source_ip=source_ip,
@@ -224,23 +285,29 @@ async def ingest_event(raw: Dict[str, Any], db: Session) -> Dict[str, Any]:
         )
         db.add(det_row)
 
-    # Correlate into incident
+    # 8. Correlate into authoritative campaign incident
     incident_id = None
     if alert_rows:
-        incident_id = await correlate_event(source_ip, event_row, alert_rows, total_risk, all_factors, db)
+        incident_id = await correlate_event(
+            source_ip, event_row, alert_rows, total_risk, all_factors, db
+        )
 
-    # Auto-block on critical risk or rate abuse
+    # 9. Auto-containment on high risk or rate abuse
     should_block = any(d.rule_name in ("rate_abuse", "auth_burst") for d in detections) and total_risk >= 50
-    if should_block and not blocked:
-        from services.containment import apply_block
+    if should_block:
         await apply_block(source_ip, primary_rule, incident_id, db)
 
+    # Commit transaction and record authoritative alert commit timestamp
+    commit_ts = datetime.now(timezone.utc)
+    if alert_rows:
+        event_row.alert_committed_at = commit_ts
     db.commit()
 
-    # Update sliding window
-    _update_window(source_ip, event_dict)
+    detection_latency_ms = None
+    if alert_rows:
+        detection_latency_ms = max(0, int((commit_ts - ingest_ts).total_seconds() * 1000))
 
-    # Broadcast to SSE subscribers
+    # 10. Broadcast via SSE
     summary = {
         "event_id": event_row.id,
         "timestamp": ingest_ts.isoformat(),
@@ -253,6 +320,7 @@ async def ingest_event(raw: Dict[str, Any], db: Session) -> Dict[str, Any]:
         "action": event_row.action,
         "incident_id": incident_id,
         "detection_latency_ms": detection_latency_ms,
+        "blocked": False,
     }
     await event_bus.broadcast("event", summary)
     if alert_rows:
