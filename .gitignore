@@ -34,3 +34,9 @@ logs/
 Thumbs.db
 .vscode/
 .idea/
+
+.claude
+.cursor 
+.github
+.kiro
+.CLAUDE.md
