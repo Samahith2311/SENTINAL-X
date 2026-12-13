@@ -220,6 +220,13 @@ def process_lab_request(
                     "$inc": inc_dict,
                 },
             )
+            # The REDLAB runner never PATCHes state=running, so the first
+            # observed request is the run's start. Filter keeps it set-once.
+            if not run_doc.get("started_at"):
+                db.lab_runs.update_one(
+                    {"run_id": run_id, "started_at": None},
+                    {"$set": {"started_at": current_time}},
+                )
     else:
         flags.append("unregistered_run")
 
