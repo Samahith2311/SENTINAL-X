@@ -154,6 +154,7 @@ def test_app_refuses_to_start_with_https_and_no_credentials(monkeypatch):
 import time
 
 from app import site_auth
+from app.database import get_db, init_db
 
 
 def _set_cookie_headers(response) -> list[str]:
@@ -254,3 +255,25 @@ def test_health_stays_public_and_sets_no_cookie(auth_on):
     assert r.status_code == 200
     assert _set_cookie_headers(r) == []
 
+
+def test_decoy_login_401_then_cookie_only_requests_keep_working(auth_on):
+    """Browser flow: Basic on the first request, then Basic dropped after decoy 401s."""
+    init_db()
+    db = get_db()
+    for col in ("events", "detection_windows", "alerts", "incidents", "incident_logs",
+                "lab_runs", "response_actions", "blocked_sources", "acknowledgements"):
+        db[col].delete_many({})
+
+    browser = TestClient(app)
+    assert browser.get("/lab/whoami", headers=_basic(USER, PASSWORD)).status_code == 200
+    assert browser.cookies.get(site_auth.SITE_COOKIE_NAME)
+
+    # The decoy keeps answering 401, and none of these carry Basic credentials.
+    for i in range(6):
+        r = browser.post("/lab/login", json={"username": f"user_{i}", "password": "x"})
+        assert r.status_code == 401
+        assert r.json() == {"error": "invalid_credentials"}
+        assert "www-authenticate" not in r.headers
+
+    assert browser.get("/lab/health").status_code == 200
+    assert db.alerts.find_one({"rule_id": "DET-AUTH"}) is not None
