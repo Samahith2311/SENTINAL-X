@@ -30,7 +30,7 @@ Set these in **Environment** (Render dashboard, not in git):
 | `MONGODB_URI` | your Atlas `mongodb+srv://` URI | Secret. |
 | `MONGODB_DATABASE` | `sentinel_x` | |
 | `HTTPS` | `true` | Secure cookies, `https` origin check. Requires `SITE_USER`/`SITE_PASSWORD` or the app refuses to start. |
-| `SITE_USER` | your choice | HTTP Basic auth over the whole site. |
+| `SITE_USER` | your choice | HTTP Basic auth over the whole site. A good login also sets an 8-hour signed `sx_site` cookie (HttpOnly, SameSite=Strict, Secure with `HTTPS=true`) that is accepted in place of Basic auth, because browsers drop cached Basic credentials after the `/lab/login` decoy's 401s. A restart invalidates the cookie, and the browser asks for Basic auth once. |
 | `SITE_PASSWORD` | long random value | Secret. Both empty = Basic auth off (local only). Setting only one refuses to start. |
 | `CLIENT_IP_HEADER` | `CF-Connecting-IP` | Real client IP from Render's edge. Empty = socket peer / `TRUSTED_PROXIES`. |
 | `LAB_ALLOW_NON_PRIVATE_TARGETS` | `true` | Needed on Render: callers and the host are public, so the private-only run check would refuse every run. Basic auth limits who can run scenarios. |
