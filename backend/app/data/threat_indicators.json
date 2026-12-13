@@ -1,0 +1,92 @@
+[
+  {
+    "indicator_id": "TI-001",
+    "indicator": "SXLAB-SQLI-TEST-[0-9a-f]{4}",
+    "type": "regex",
+    "source": "Sentinel-X Lab Authoring",
+    "provenance": "lab-authored",
+    "confidence": "high",
+    "description": "Synthetic SQL injection canary marker embedded in simulation payloads",
+    "tags": ["injection", "sqli", "canary", "lab-marker"]
+  },
+  {
+    "indicator_id": "TI-002",
+    "indicator": "SXLAB-XSS-TEST-[0-9a-f]{4}",
+    "type": "regex",
+    "source": "Sentinel-X Lab Authoring",
+    "provenance": "lab-authored",
+    "confidence": "high",
+    "description": "Synthetic Cross-Site Scripting canary marker embedded in simulation payloads",
+    "tags": ["injection", "xss", "canary", "lab-marker"]
+  },
+  {
+    "indicator_id": "TI-003",
+    "indicator": "SXLAB-CMD-TEST-[0-9a-f]{4}",
+    "type": "regex",
+    "source": "Sentinel-X Lab Authoring",
+    "provenance": "lab-authored",
+    "confidence": "high",
+    "description": "Synthetic Command Injection canary marker embedded in simulation payloads",
+    "tags": ["injection", "command-injection", "canary", "lab-marker"]
+  },
+  {
+    "indicator_id": "TI-004",
+    "indicator": "sqlmap",
+    "type": "user_agent_substring",
+    "source": "Sentinel-X Lab Authoring",
+    "provenance": "lab-authored",
+    "confidence": "high",
+    "description": "Automated SQL injection assessment tool user agent identifier",
+    "tags": ["scanner", "sqlmap", "reconnaissance"]
+  },
+  {
+    "indicator_id": "TI-005",
+    "indicator": "nikto",
+    "type": "user_agent_substring",
+    "source": "Sentinel-X Lab Authoring",
+    "provenance": "lab-authored",
+    "confidence": "high",
+    "description": "Web server vulnerability scanner user agent identifier",
+    "tags": ["scanner", "nikto", "vulnerability-scan"]
+  },
+  {
+    "indicator_id": "TI-006",
+    "indicator": "gobuster",
+    "type": "user_agent_substring",
+    "source": "Sentinel-X Lab Authoring",
+    "provenance": "lab-authored",
+    "confidence": "high",
+    "description": "Directory and DNS brute forcing tool user agent identifier",
+    "tags": ["scanner", "gobuster", "enumeration"]
+  },
+  {
+    "indicator_id": "TI-007",
+    "indicator": "nmap",
+    "type": "user_agent_substring",
+    "source": "Sentinel-X Lab Authoring",
+    "provenance": "lab-authored",
+    "confidence": "high",
+    "description": "Network mapper and service enumeration scanner identifier",
+    "tags": ["scanner", "nmap", "network-scan"]
+  },
+  {
+    "indicator_id": "TI-008",
+    "indicator": "wfuzz",
+    "type": "user_agent_substring",
+    "source": "Sentinel-X Lab Authoring",
+    "provenance": "lab-authored",
+    "confidence": "high",
+    "description": "Web application fuzzer user agent identifier",
+    "tags": ["scanner", "wfuzz", "fuzzing"]
+  },
+  {
+    "indicator_id": "TI-009",
+    "indicator": "hydra",
+    "type": "user_agent_substring",
+    "source": "Sentinel-X Lab Authoring",
+    "provenance": "lab-authored",
+    "confidence": "high",
+    "description": "Network logon brute force tool identifier",
+    "tags": ["brute-force", "hydra", "authentication"]
+  }
+]

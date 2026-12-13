@@ -1,0 +1,17 @@
+:root {
+  color-scheme: dark;
+  --bg: #0B0C0F;
+  --surface: #121317;
+  --raised: #181A1F;
+  --border: #24262C;
+  --scrim: rgba(11, 12, 15, 0.8);
+  --text: #ECEEF2;
+  --muted: #A3A7B0;
+  --neon: #FF2D55;
+  --neon-text: #FF4A6B;
+  --coral: #FF7A5C;
+  --warm: #FFEBB9;
+  --success: #38C98A;
+  --warning: #FFC24B;
+  --critical: #FF5C6C;
+}

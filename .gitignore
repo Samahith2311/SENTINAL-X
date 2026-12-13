@@ -1,0 +1,75 @@
+# Environment variables & secrets
+.env
+.env.*
+!.env.example
+*.env
+*.pem
+*.key
+*.cert
+*.crt
+*.pfx
+*.p12
+*.secrets.*
+secrets.json
+credentials.json
+id_rsa*
+
+# Python caches, virtual environments & compiled files
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+.Python
+backend/venv/
+backend/.venv/
+venv/
+.venv/
+env/
+.pytest_cache/
+backend/.pytest_cache/
+.ruff_cache/
+backend/.ruff_cache/
+.coverage
+coverage/
+htmlcov/
+*.cover
+
+# Node / Frontend build outputs & dependencies
+node_modules/
+*/node_modules/
+defense-center/dist/
+redlab/dist/
+dist/
+.vite/
+*/.vite/
+
+# Database files & local logs
+*.sqlite
+*.sqlite3
+*.db
+*.log
+logs/
+*.bak
+*.backup
+*.old
+*.orig
+
+# Operating rules, agent instructions, workflows & prompt packs
+# Local-only agent rules and prompt packs (not committed)
+.agents/
+cybersecurity-vibecoding-skillpack/
+!ponytail.md
+!SENTINEL-X_Master_Prompt_Pack.md
+!AGENTS.md
+.claude/
+.gemini/
+docs/improve/
+
+# IDE, OS & Editor artifacts
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
+*.swp
+*.swo
+*~
