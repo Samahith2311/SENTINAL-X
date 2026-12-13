@@ -307,6 +307,7 @@ legal/            Terms of use and privacy notice
 | [`docs/submission/SENTINEL-X_Project_Report.docx`](docs/submission/SENTINEL-X_Project_Report.docx) | Full mini-project report |
 | [`docs/submission/SENTINEL-X_User_Guide.docx`](docs/submission/SENTINEL-X_User_Guide.docx) | What works and how to use it |
 | [`docs/submission/SENTINEL-X_Presentation.pptx`](docs/submission/SENTINEL-X_Presentation.pptx) | Presentation slides |
+| [`docs/DEPLOY.md`](docs/DEPLOY.md) | Single-service Docker deploy (Render + MongoDB Atlas) and its environment variables |
 | [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) | Architecture and threat model |
 | [`docs/DETECTION-RULES.md`](docs/DETECTION-RULES.md) | Rule catalogue |
 | [`docs/DEMO_WALKTHROUGH.md`](docs/DEMO_WALKTHROUGH.md) | Step-by-step demo |
