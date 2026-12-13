@@ -8,6 +8,9 @@ class Settings(BaseSettings):
     HTTPS: bool = False
     REDLAB_ALLOWED_ORIGINS: str = ""
     TRUSTED_PROXIES: str = ""
+    # Header carrying the real client IP, set by the edge in front of the app
+    # (e.g. "CF-Connecting-IP" on Render). Empty: use the peer / TRUSTED_PROXIES.
+    CLIENT_IP_HEADER: str = ""
 
     LAB_ALLOW_NON_PRIVATE_TARGETS: bool = False
     LAB_MAX_REQUESTS_PER_RUN: int = 200

@@ -1,3 +1,4 @@
+import ipaddress
 import os
 from contextlib import asynccontextmanager
 
@@ -21,22 +22,54 @@ class PayloadTooLargeError(Exception):
 
 # --- Source IP resolution per SPEC §3 ---
 
-def resolve_source_ip(request: Request) -> str:
-    """Return the client IP, honouring TRUSTED_PROXIES for X-Forwarded-For."""
-    peer = request.client.host if request.client else "127.0.0.1"
+def _normalise_ip(value: str) -> str:
+    value = value.strip()
     # Normalise IPv4-mapped IPv6
-    if peer.startswith("::ffff:"):
-        peer = peer[7:]
+    if value.lower().startswith("::ffff:"):
+        value = value[7:]
+    return value
 
-    if settings.TRUSTED_PROXIES:
-        trusted = {p.strip() for p in settings.TRUSTED_PROXIES.split(",") if p.strip()}
-        if peer in trusted:
-            xff = request.headers.get("x-forwarded-for")
-            if xff:
-                peer = xff.split(",")[0].strip()
-                if peer.startswith("::ffff:"):
-                    peer = peer[7:]
-    return peer
+
+def _valid_ip(value: str) -> bool:
+    try:
+        ipaddress.ip_address(value)
+        return True
+    except ValueError:
+        return False
+
+
+def resolve_source_ip(request: Request) -> str:
+    """Return the client IP.
+
+    1. CLIENT_IP_HEADER set (e.g. CF-Connecting-IP on Render): use that header
+       when it holds a valid IP, else the socket peer.
+    2. Otherwise X-Forwarded-For is honoured only when the peer is in
+       TRUSTED_PROXIES, walking right to left past trusted hops. The leftmost
+       entry is client-controlled and is never trusted on its own.
+    """
+    peer = _normalise_ip(request.client.host if request.client else "127.0.0.1")
+
+    if settings.CLIENT_IP_HEADER:
+        header_ip = _normalise_ip(request.headers.get(settings.CLIENT_IP_HEADER.strip(), ""))
+        return header_ip if _valid_ip(header_ip) else peer
+
+    trusted = {p.strip() for p in settings.TRUSTED_PROXIES.split(",") if p.strip()}
+    if not trusted or peer not in trusted:
+        return peer
+
+    xff = request.headers.get("x-forwarded-for")
+    if not xff:
+        return peer
+
+    client = peer
+    for hop in reversed(xff.split(",")):
+        hop = _normalise_ip(hop)
+        if not _valid_ip(hop):
+            break
+        client = hop
+        if hop not in trusted:
+            break
+    return client
 
 
 def _check_lab_gate() -> tuple[bool, bool]:
