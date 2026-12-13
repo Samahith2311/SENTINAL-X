@@ -289,6 +289,7 @@ def create_run(request: Request, payload: RunCreatePayload):
                 {"_id": active["_id"]},
                 {"$set": {"state": "failed", "ended_at": current_time, "fail_reason": "timeout"}},
             )
+            store_final_outcome(active["run_id"])
         else:
             raise HTTPException(status_code=409, detail="active_run_exists")
 
@@ -430,6 +431,24 @@ def evaluate_run_outcome(run: dict) -> dict:
     }
 
 
+FINAL_STATES = ("completed", "failed", "cancelled")
+
+
+def store_final_outcome(run_id: str) -> dict | None:
+    """Evaluate a finished run once and keep the result on the run document.
+
+    Without this the stored outcome stayed the placeholder written at creation,
+    and the run list showed every run as undetected.
+    """
+    db = get_db()
+    run = db.lab_runs.find_one({"run_id": run_id})
+    if not run or run.get("state") not in FINAL_STATES:
+        return None
+    outcome = evaluate_run_outcome(run)
+    db.lab_runs.update_one({"run_id": run_id}, {"$set": {"outcome": outcome}})
+    return outcome
+
+
 @router.get("/runs/{run_id}")
 def get_run_detail(run_id: str, request: Request):
     db = get_db()
@@ -454,6 +473,7 @@ def get_run_detail(run_id: str, request: Request):
             )
             run["state"] = "failed"
             run["fail_reason"] = "timeout"
+            store_final_outcome(run_id)
 
     outcome = evaluate_run_outcome(run)
     run["outcome"] = outcome
@@ -528,7 +548,10 @@ def update_run_progress(run_id: str, payload: RunUpdatePayload, request: Request
         db.lab_runs.update_one({"run_id": run_id}, updates)
 
     updated = db.lab_runs.find_one({"run_id": run_id}, {"_id": 0})
-    updated["outcome"] = evaluate_run_outcome(updated)
+    if updated.get("state") in FINAL_STATES and current_state not in FINAL_STATES:
+        updated["outcome"] = store_final_outcome(run_id)
+    else:
+        updated["outcome"] = evaluate_run_outcome(updated)
     return updated
 
 
@@ -558,4 +581,5 @@ def cancel_run(run_id: str, request: Request):
             }
         },
     )
+    store_final_outcome(run_id)
     return {"status": "cancelled", "run_id": run_id}
