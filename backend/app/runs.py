@@ -381,6 +381,14 @@ def list_runs(request: Request):
             limit=50,
         )
     )
+    for run in runs:
+        outcome = run.get("outcome") or {}
+        if run.get("state") not in FINAL_STATES:
+            outcome = evaluate_run_outcome(run)
+        elif outcome.get("execution") in (None, "pending"):
+            # Finished before outcomes were stored (or ended by a lab reset): store it now.
+            outcome = store_final_outcome(run["run_id"]) or evaluate_run_outcome(run)
+        add_run_summary(run, outcome)
     return {"runs": runs, "count": len(runs)}
 
 
@@ -434,6 +442,22 @@ def evaluate_run_outcome(run: dict) -> dict:
 FINAL_STATES = ("completed", "failed", "cancelled")
 
 
+def add_run_summary(run: dict, outcome: dict) -> dict:
+    """Fields the run list and run detail views read, derived from the outcome."""
+    detection = outcome.get("detection", {})
+    run["outcome"] = outcome
+    run["status"] = run.get("state")
+    run["observed_requests"] = run.get("observed", {}).get("requests", 0)
+    run["rules_fired"] = detection.get("rule_ids", [])
+    run["alerts_count"] = len(detection.get("alert_ids", []))
+
+    # Scenario details per BUG-017
+    sc = get_scenario(run.get("scenario_id"))
+    run["expected_rules"] = sc.get("expected_rules", []) if sc else []
+    run["is_control"] = bool(sc and (sc.get("is_control") or len(sc.get("expected_rules", [])) == 0 or "control" in sc.get("id", "").lower()))
+    return run
+
+
 def store_final_outcome(run_id: str) -> dict | None:
     """Evaluate a finished run once and keep the result on the run document.
 
@@ -475,17 +499,7 @@ def get_run_detail(run_id: str, request: Request):
             run["fail_reason"] = "timeout"
             store_final_outcome(run_id)
 
-    outcome = evaluate_run_outcome(run)
-    run["outcome"] = outcome
-    run["status"] = run.get("state")
-    run["observed_requests"] = run.get("observed", {}).get("requests", 0)
-    run["rules_fired"] = outcome.get("detection", {}).get("rule_ids", [])
-    run["alerts_count"] = len(outcome.get("detection", {}).get("alert_ids", []))
-
-    # Scenario details per BUG-017
-    sc = get_scenario(run.get("scenario_id"))
-    run["expected_rules"] = sc.get("expected_rules", []) if sc else []
-    run["is_control"] = bool(sc and (sc.get("is_control") or len(sc.get("expected_rules", [])) == 0 or "control" in sc.get("id", "").lower()))
+    add_run_summary(run, evaluate_run_outcome(run))
 
     # Containment details derived from response_actions
     actions = list(db.response_actions.find({

@@ -1,4 +1,6 @@
 # Run history (GET /redlab/api/runs) must show honest outcomes and start times.
+# Regression: recon-probe runs listed "Undetected" / "Rules fired: None" and no
+# start time, although DET-RECON fired and an incident was created for the run.
 import os
 
 os.environ["MONGODB_DATABASE"] = "sentinel_x_test"
@@ -60,6 +62,15 @@ def run_like_redlab_runner(scenario_id: str) -> str:
     assert done.status_code == 200
     return run["run_id"]
 
+
+def listed(run_id: str) -> dict:
+    r = client.get("/redlab/api/runs")
+    assert r.status_code == 200
+    rows = [row for row in r.json()["runs"] if row["run_id"] == run_id]
+    assert len(rows) == 1
+    return rows[0]
+
+
 def test_first_lab_request_sets_started_at():
     r = client.post("/redlab/api/runs", json={"scenario_id": "recon-probe", "params": {}})
     run_id = r.json()["run_id"]
@@ -73,11 +84,33 @@ def test_first_lab_request_sets_started_at():
     client.get("/lab/phpmyadmin", headers={"X-Lab-Run-Id": run_id})
     assert get_db().lab_runs.find_one({"run_id": run_id})["started_at"] == first["started_at"]
 
+
+def test_recon_probe_run_listed_as_detected_with_start_time():
+    run_id = run_like_redlab_runner("recon-probe")
+
+    row = listed(run_id)
+    assert row["state"] == "completed"
+    assert row["rules_fired"] == ["DET-RECON"]
+    assert row["outcome"]["detection"]["rule_ids"] == ["DET-RECON"]
+    assert row["outcome"]["detection"]["incident_id"]
+    assert row["outcome"]["detection"]["alert_ids"]
+    assert row["started_at"]
+
+
+def test_list_matches_run_detail():
+    run_id = run_like_redlab_runner("recon-probe")
+    detail = client.get(f"/redlab/api/runs/{run_id}").json()
+    row = listed(run_id)
+    assert row["rules_fired"] == detail["rules_fired"]
+    assert row["outcome"]["detection"] == detail["outcome"]["detection"]
+
+
 def test_completed_run_stores_final_outcome():
     run_id = run_like_redlab_runner("recon-probe")
     stored = get_db().lab_runs.find_one({"run_id": run_id})
     assert stored["outcome"]["execution"] == "completed"
     assert stored["outcome"]["detection"]["rule_ids"] == ["DET-RECON"]
+
 
 def test_cancelled_run_stores_final_outcome():
     r = client.post("/redlab/api/runs", json={"scenario_id": "recon-probe", "params": {}})
@@ -89,3 +122,27 @@ def test_cancelled_run_stores_final_outcome():
     stored = get_db().lab_runs.find_one({"run_id": run_id})
     assert stored["outcome"]["execution"] == "cancelled"
     assert stored["outcome"]["detection"]["rule_ids"] == ["DET-RECON"]
+    assert listed(run_id)["rules_fired"] == ["DET-RECON"]
+
+
+def test_run_saved_before_fix_is_listed_with_live_outcome():
+    """Older runs still hold the placeholder outcome from creation time."""
+    run_id = run_like_redlab_runner("recon-probe")
+    get_db().lab_runs.update_one(
+        {"run_id": run_id},
+        {"$set": {"outcome": {
+            "execution": "pending",
+            "detection": {"rule_ids": [], "alert_ids": [], "incident_id": None},
+            "response": {"blocked": 0, "rate_limited": 0, "verified": False},
+        }}},
+    )
+    row = listed(run_id)
+    assert row["rules_fired"] == ["DET-RECON"]
+    assert row["outcome"]["detection"]["rule_ids"] == ["DET-RECON"]
+
+
+def test_control_run_listed_as_control():
+    run_id = run_like_redlab_runner("recon-below-threshold")
+    row = listed(run_id)
+    assert row["is_control"] is True
+    assert row["rules_fired"] == []
