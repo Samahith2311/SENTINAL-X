@@ -130,3 +130,21 @@ describe("Scenario Runner Execution & Safety", () => {
     expect(runner.isRunning).toBe(false);
   });
 });
+
+describe("REDLAB API client credentials", () => {
+  it("sends same-origin credentials so site Basic auth is forwarded", async () => {
+    vi.restoreAllMocks(); // earlier runner tests spy on redlabFetch
+    const fetchMock = vi.fn().mockResolvedValue({
+      ok: true,
+      headers: { get: () => "application/json" },
+      json: async () => ({}),
+    });
+    vi.stubGlobal("fetch", fetchMock);
+    try {
+      await apiModule.redlabFetch("/lab/health", { baseUrl: "http://127.0.0.1:8000" });
+      expect(fetchMock.mock.calls[0][1].credentials).toBe("same-origin");
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+});

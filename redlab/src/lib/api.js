@@ -1,5 +1,7 @@
 // REDLAB API Client per SPEC §13, §15
-// Note: credentials:"omit", mode:"cors", cache:"no-store" per SPEC §15
+// Note: credentials:"same-origin", mode:"cors", cache:"no-store".
+// "same-origin" lets the browser resend site Basic auth when REDLAB is served
+// from the API origin (/attack/), and still sends nothing cross-origin (:9000 -> :8000).
 
 function getBaseUrl() {
   if (typeof window !== "undefined") {
@@ -24,7 +26,7 @@ export async function redlabFetch(endpoint, options = {}) {
   const fetchOptions = {
     method: options.method || "GET",
     mode: "cors",
-    credentials: "omit",
+    credentials: "same-origin",
     cache: "no-store",
     headers: {
       Accept: "application/json",
