@@ -1,7 +1,8 @@
 // Scenario Execution Runner per SPEC §10, §13, §15
 // Handles sequential execution, delay intervals, lab headers, abort control, budget checks, and reconciliation
 
-import { redlabApi, redlabFetch } from "./api";
+import { getBaseUrl, redlabApi, redlabFetch } from "./api";
+import { isPageOrigin } from "./terminal";
 
 export class ScenarioRunner {
   constructor(options = {}) {
@@ -56,7 +57,10 @@ export class ScenarioRunner {
       }
 
       let customBaseUrl = null;
-      if (parameters && parameters.target) {
+      if (parameters && parameters.target && isPageOrigin(parameters.target)) {
+        // This page's own host: same API origin as the control plane (no :8000 rewrite).
+        customBaseUrl = getBaseUrl();
+      } else if (parameters && parameters.target) {
         let t = String(parameters.target).trim();
         if (!t.startsWith("http://") && !t.startsWith("https://")) {
           t = `http://${t}`;

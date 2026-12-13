@@ -15,7 +15,7 @@ import {
 } from "lucide-react";
 import { redlabApi } from "../lib/api";
 import { ScenarioRunner } from "../lib/runner";
-import { isPrivateOrLocalhost } from "../lib/terminal";
+import { isAllowedTarget } from "../lib/terminal";
 
 export function ScenarioDetail() {
   const { id } = useParams();
@@ -99,16 +99,16 @@ export function ScenarioDetail() {
 
   const handleTargetChange = (val) => {
     setTarget(val);
-    if (!isPrivateOrLocalhost(val)) {
-      setTargetError("Target must be localhost (127.0.0.1) or an RFC 1918 private IP address.");
+    if (!isAllowedTarget(val)) {
+      setTargetError("Target must be localhost (127.0.0.1), an RFC 1918 private IP address or this page's own host.");
     } else {
       setTargetError(null);
     }
   };
 
   const handleStartRun = () => {
-    if (!isPrivateOrLocalhost(target)) {
-      setTargetError("Safety violation: Target must be localhost or private RFC1918 subnet.");
+    if (!isAllowedTarget(target)) {
+      setTargetError("Safety violation: Target must be localhost, a private RFC1918 subnet or this page's own host.");
       return;
     }
     // Check if acknowledgement has been recorded in localStorage for current terms version

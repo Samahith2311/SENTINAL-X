@@ -27,6 +27,41 @@ export function isPrivateOrLocalhost(target) {
   return false;
 }
 
+const DEFAULT_PORTS = { "http:": "80", "https:": "443" };
+
+function currentLocation() {
+  return typeof window !== "undefined" ? window.location : undefined;
+}
+
+// True when target names the page's own origin (e.g. the Render host serving /attack/).
+// Accepts "host", "host:port" or "scheme://host[:port][/path]".
+export function isPageOrigin(target, loc = currentLocation()) {
+  if (!target || !loc || !loc.hostname) return false;
+  let rest = String(target).trim().toLowerCase();
+  let scheme = null;
+  const m = rest.match(/^(https?):\/\//);
+  if (m) {
+    scheme = `${m[1]}:`;
+    rest = rest.slice(m[0].length);
+  }
+  rest = rest.replace(/[/?#].*$/, "");
+  if (!rest || rest.includes("@")) return false;
+  if (scheme && scheme !== loc.protocol) return false;
+
+  const parts = rest.split(":");
+  if (parts.length > 2) return false; // bare IPv6 is never the page host here
+  const [host, port = ""] = parts;
+  if (host !== loc.hostname.toLowerCase()) return false;
+
+  const pagePort = loc.port || DEFAULT_PORTS[loc.protocol] || "";
+  return port === "" || port === pagePort;
+}
+
+// REDLAB targets: localhost / RFC 1918, or the page's own origin.
+export function isAllowedTarget(target, loc = currentLocation()) {
+  return isPrivateOrLocalhost(target) || isPageOrigin(target, loc);
+}
+
 export function parseCommand(rawInput) {
   const line = (rawInput || "").trim();
   if (!line) {
@@ -89,7 +124,7 @@ export class TerminalSession {
         this.addLine("  help                  - Show this help reference", "output");
         this.addLine("  list                  - List available simulation scenarios and controls", "output");
         this.addLine("  info <scenario_id>    - Display scenario purpose, parameters, and signals", "output");
-        this.addLine("  run <id> [k=v ...]    - Execute a simulation plan (target must be private/localhost)", "output");
+        this.addLine("  run <id> [k=v ...]    - Execute a simulation plan (target: private/localhost or this host)", "output");
         this.addLine("  status                - Show simulator connection, source IP, and active runs", "output");
         this.addLine("  stop                  - Stop / cancel the currently executing scenario run", "output");
         this.addLine("  clear                 - Clear the terminal screen buffer", "output");
@@ -181,9 +216,9 @@ export class TerminalSession {
         }
 
         // Validate target
-        if (paramOverrides.target && !isPrivateOrLocalhost(paramOverrides.target)) {
+        if (paramOverrides.target && !isAllowedTarget(paramOverrides.target)) {
           this.addLine(`[SAFETY VIOLATION] Target '${paramOverrides.target}' is rejected.`, "error");
-          this.addLine("REDLAB simulates traffic against localhost or RFC1918 private subnets only.", "error");
+          this.addLine("REDLAB simulates traffic against localhost, RFC1918 private subnets or this page's own host only.", "error");
           return;
         }
 

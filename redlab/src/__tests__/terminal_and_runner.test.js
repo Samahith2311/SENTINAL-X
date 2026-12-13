@@ -1,6 +1,6 @@
 // Unit tests for REDLAB terminal parser, target safety, and execution runner per SPEC §15
 import { describe, it, expect, vi } from "vitest";
-import { parseCommand, isPrivateOrLocalhost, TerminalSession } from "../lib/terminal";
+import { parseCommand, isPrivateOrLocalhost, isPageOrigin, isAllowedTarget, TerminalSession } from "../lib/terminal";
 import { ScenarioRunner } from "../lib/runner";
 import * as apiModule from "../lib/api";
 
@@ -145,6 +145,83 @@ describe("REDLAB API client credentials", () => {
       expect(fetchMock.mock.calls[0][1].credentials).toBe("same-origin");
     } finally {
       vi.unstubAllGlobals();
+    }
+  });
+});
+
+describe("Page-origin targets", () => {
+  const renderLoc = { protocol: "https:", hostname: "sentinel-x.onrender.com", host: "sentinel-x.onrender.com", port: "", origin: "https://sentinel-x.onrender.com" };
+  const twoPortLoc = { protocol: "http:", hostname: "192.168.1.20", host: "192.168.1.20:9000", port: "9000", origin: "http://192.168.1.20:9000" };
+
+  it("accepts the page's own host in host, host:port and URL forms", () => {
+    expect(isPageOrigin("sentinel-x.onrender.com", renderLoc)).toBe(true);
+    expect(isPageOrigin("SENTINEL-X.onrender.com", renderLoc)).toBe(true);
+    expect(isPageOrigin("sentinel-x.onrender.com:443", renderLoc)).toBe(true);
+    expect(isPageOrigin("https://sentinel-x.onrender.com", renderLoc)).toBe(true);
+    expect(isPageOrigin("https://sentinel-x.onrender.com/attack/", renderLoc)).toBe(true);
+    expect(isPageOrigin("192.168.1.20:9000", twoPortLoc)).toBe(true);
+  });
+
+  it("rejects other hosts, ports and schemes", () => {
+    expect(isPageOrigin("evil.onrender.com", renderLoc)).toBe(false);
+    expect(isPageOrigin("sentinel-x.onrender.com.evil.com", renderLoc)).toBe(false);
+    expect(isPageOrigin("sentinel-x.onrender.com:8443", renderLoc)).toBe(false);
+    expect(isPageOrigin("http://sentinel-x.onrender.com", renderLoc)).toBe(false);
+    expect(isPageOrigin("user@sentinel-x.onrender.com", renderLoc)).toBe(false);
+    expect(isPageOrigin("", renderLoc)).toBe(false);
+    expect(isPageOrigin("sentinel-x.onrender.com", undefined)).toBe(false);
+  });
+
+  it("isAllowedTarget allows private targets and the page origin only", () => {
+    expect(isAllowedTarget("127.0.0.1", renderLoc)).toBe(true);
+    expect(isAllowedTarget("10.0.0.5", renderLoc)).toBe(true);
+    expect(isAllowedTarget("sentinel-x.onrender.com", renderLoc)).toBe(true);
+    expect(isAllowedTarget("8.8.8.8", renderLoc)).toBe(false);
+    expect(isAllowedTarget("google.com", renderLoc)).toBe(false);
+  });
+
+  it("terminal run accepts the page origin as target", async () => {
+    vi.stubGlobal("window", { location: renderLoc });
+    try {
+      const onRun = vi.fn().mockResolvedValue(undefined);
+      const session = new TerminalSession({
+        getScenarios: vi.fn().mockResolvedValue([{ id: "auth-burst", name: "Auth", is_control: false }]),
+        onRun,
+      });
+      await session.execute("run auth-burst target=sentinel-x.onrender.com");
+      expect(onRun).toHaveBeenCalled();
+      await session.execute("run auth-burst target=8.8.8.8");
+      expect(onRun).toHaveBeenCalledTimes(1);
+      expect(session.lines.some((l) => l.text.includes("SAFETY VIOLATION"))).toBe(true);
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it("runner sends page-origin targets to the page origin, not :8000", async () => {
+    vi.restoreAllMocks();
+    vi.useFakeTimers();
+    vi.stubGlobal("window", { location: renderLoc });
+    try {
+      vi.spyOn(apiModule.redlabApi, "createRun").mockResolvedValue({
+        run_id: "RUN-ORIGIN",
+        plan: [{ method: "GET", path: "/lab/ping", delay_ms: 0 }],
+      });
+      vi.spyOn(apiModule.redlabApi, "updateRun").mockResolvedValue({});
+      vi.spyOn(apiModule.redlabApi, "getRun").mockResolvedValue({ state: "completed", observed: { requests: 1 } });
+      const fetchSpy = vi.spyOn(apiModule, "redlabFetch").mockResolvedValue({});
+
+      const runner = new ScenarioRunner();
+      const done = runner.runScenario("auth-burst", { target: "sentinel-x.onrender.com" });
+      await vi.runAllTimersAsync();
+      await done;
+
+      const stepCall = fetchSpy.mock.calls.find(([path]) => path === "/lab/ping");
+      expect(stepCall[1].baseUrl).toBe("https://sentinel-x.onrender.com");
+    } finally {
+      vi.useRealTimers();
+      vi.unstubAllGlobals();
+      vi.restoreAllMocks();
     }
   });
 });
