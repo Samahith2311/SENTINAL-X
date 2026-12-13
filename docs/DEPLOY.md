@@ -63,6 +63,8 @@ docker run --rm -p 8000:8000 `
 
 Then open `http://127.0.0.1:8000/` (Defense Center) and `http://127.0.0.1:8000/attack/` (REDLAB).
 
+If the local `mongod` runs as a replica set (for example `rs0`), it advertises `localhost:27017`, which the container cannot reach, and `/api/health` reports `"mongo":"down"`. Add `directConnection=true`: `MONGODB_URI="mongodb://host.docker.internal:27017/?directConnection=true"`.
+
 ## Notes
 
 - Free Render services sleep when idle; the first request after that takes a while.
