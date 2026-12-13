@@ -1,10 +1,10 @@
 // Lab Settings & Administration Info per SPEC §10, §15
 import React from "react";
 import { Sliders, Shield, ExternalLink, AlertTriangle, Lock } from "lucide-react";
+import { getBaseUrl } from "../lib/api";
 
 export function SettingsInfo() {
-  const dcHost = typeof window !== "undefined" ? window.location.hostname : "127.0.0.1";
-  const defenseCenterSettingsUrl = `http://${dcHost}:8000/settings`;
+  const defenseCenterSettingsUrl = `${getBaseUrl()}/settings`;
 
   return (
     <div className="space-y-6 max-w-3xl">

@@ -3,13 +3,13 @@ import React from "react";
 import { NavLink, Outlet, Link } from "react-router-dom";
 import { Flame, Terminal, History, Sliders, ExternalLink, Shield } from "lucide-react";
 import { StatusStrip } from "../StatusStrip";
+import { getBaseUrl } from "../../lib/api";
 
 export function Shell() {
-  const protocol = typeof window !== "undefined" ? window.location.protocol : "http:";
-  const dcHost = typeof window !== "undefined" ? window.location.hostname : "127.0.0.1";
+  // Same origin when served at /attack/, otherwise <host>:8000 (two-port setup).
   const defenseCenterUrl = typeof window !== "undefined" && window.__DEFENSE_CENTER_URL__
     ? window.__DEFENSE_CENTER_URL__
-    : `${protocol}//${dcHost}:8000`;
+    : getBaseUrl();
 
   const navItems = [
     { label: "Scenarios", to: "/", icon: Flame, end: true },

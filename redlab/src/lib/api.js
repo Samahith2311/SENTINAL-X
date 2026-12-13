@@ -3,10 +3,19 @@
 // "same-origin" lets the browser resend site Basic auth when REDLAB is served
 // from the API origin (/attack/), and still sends nothing cross-origin (:9000 -> :8000).
 
-function getBaseUrl() {
+// True when built with a non-root base (REDLAB_BASE_PATH, e.g. /attack/): FastAPI serves this page itself.
+export function isServedByApi() {
+  return import.meta.env.BASE_URL !== "/";
+}
+
+// Origin of the SENTINEL-X API / Defense Center.
+export function getBaseUrl() {
   if (typeof window !== "undefined") {
     if (window.__SENTINEL_API_BASE__) {
       return window.__SENTINEL_API_BASE__;
+    }
+    if (isServedByApi()) {
+      return window.location.origin;
     }
     const protocol = window.location.protocol || "http:";
     const host = window.location.hostname || "127.0.0.1";
