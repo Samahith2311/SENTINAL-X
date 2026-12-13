@@ -1,0 +1,44 @@
+# Keep the build context small and free of secrets.
+.git
+.gitignore
+.dockerignore
+Dockerfile
+
+# Secrets / local config
+.env
+.env.*
+*.env
+*.pem
+*.key
+secrets.json
+credentials.json
+
+# Dependencies, builds, caches (rebuilt inside the image)
+**/node_modules
+**/dist
+**/dist-attack
+**/.vite
+backend/venv
+**/.venv
+**/venv
+**/__pycache__
+**/*.py[cod]
+**/.pytest_cache
+**/.ruff_cache
+.coverage
+htmlcov
+*.log
+
+# Not needed at runtime
+backend/tests
+backend/scripts
+backend/redlab_server.py
+scripts
+docs
+.agents
+cybersecurity-vibecoding-skillpack
+.claude
+.gemini
+.vscode
+.idea
+README.md
