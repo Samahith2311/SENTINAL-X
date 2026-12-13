@@ -116,7 +116,10 @@ if (-not (Test-Path "$root\redlab\dist")) {
 }
 
 # 5. Start REDLAB Server on 9000 in background
-$redlabJob = Start-Process -FilePath $python -ArgumentList "$root\backend\redlab_server.py" -PassThru -NoNewWindow
+# Start-Process joins -ArgumentList with spaces without quoting, so quote the script path
+# explicitly to keep folder names with spaces (e.g. "SENTIAL X") intact.
+$redlabScript = Join-Path $root "backend\redlab_server.py"
+$redlabJob = Start-Process -FilePath $python -ArgumentList "`"$redlabScript`"" -PassThru -NoNewWindow
 
 # 6. Launch Uvicorn API on 8000 (serves Defense Center + Decoys + API)
 try {
