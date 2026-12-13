@@ -14,6 +14,7 @@ from app.config import settings
 from app.database import get_db, init_db, ping_mongo
 from app.lab import router as lab_router
 from app.runs import router as runs_router
+from app.site_auth import SiteBasicAuthMiddleware, validate_site_auth_settings
 
 
 class PayloadTooLargeError(Exception):
@@ -214,6 +215,7 @@ class SecurityHeadersMiddleware(BaseHTTPMiddleware):
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
+    validate_site_auth_settings(settings.SITE_USER, settings.SITE_PASSWORD, settings.HTTPS)
     init_db()
     yield
 
@@ -239,7 +241,7 @@ async def payload_too_large_exception_handler(request: Request, exc: PayloadTooL
     )
 
 # Middleware stack (last added is outermost):
-# request -> CORSMiddleware -> SecurityHeadersMiddleware -> OriginGuardMiddleware -> GateMiddleware -> router
+# request -> SiteBasicAuthMiddleware -> CORSMiddleware -> SecurityHeadersMiddleware -> OriginGuardMiddleware -> GateMiddleware -> router
 app.add_middleware(GateMiddleware)
 app.add_middleware(OriginGuardMiddleware)
 app.add_middleware(SecurityHeadersMiddleware)
@@ -262,6 +264,9 @@ app.add_middleware(
     expose_headers=["X-Lab-Event", "Retry-After"],
     allow_credentials=False,
 )
+
+# Site-wide Basic auth is outermost so nothing (API, /lab, /redlab/api, static mounts) bypasses it.
+app.add_middleware(SiteBasicAuthMiddleware)
 
 # Register routers
 from app.api.alerts import router as alerts_router

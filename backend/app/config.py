@@ -12,6 +12,10 @@ class Settings(BaseSettings):
     # (e.g. "CF-Connecting-IP" on Render). Empty: use the peer / TRUSTED_PROXIES.
     CLIENT_IP_HEADER: str = ""
 
+    # Optional site-wide HTTP Basic auth. Both empty: off. Required when HTTPS=true.
+    SITE_USER: str = ""
+    SITE_PASSWORD: str = ""
+
     LAB_ALLOW_NON_PRIVATE_TARGETS: bool = False
     LAB_MAX_REQUESTS_PER_RUN: int = 200
     LAB_MAX_CONCURRENCY: int = 1
