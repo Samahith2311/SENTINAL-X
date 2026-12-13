@@ -223,11 +223,8 @@ def refresh_incident_state(incident_id: str) -> dict:
 
     # Check threat intel
     intel_match = False
-    indicators = db.threat_indicators.find_one({
-        "$or": [
-            {"type": "ip", "value": source_ip},
-        ]
-    })
+    # Indicators are stored under "indicator" (see intel.py / threat_indicators.json).
+    indicators = db.threat_indicators.find_one({"type": "ip", "indicator": source_ip})
     if indicators:
         intel_match = True
 
