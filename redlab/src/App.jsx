@@ -9,9 +9,12 @@ import { RunHistory } from "./pages/RunHistory";
 import { SettingsInfo } from "./pages/SettingsInfo";
 import { LegalPage } from "./pages/LegalPage";
 
+// Vite exposes the build base ("/" or e.g. "/attack/") as BASE_URL; the router needs it without the trailing slash.
+const routerBasename = import.meta.env.BASE_URL.replace(/\/+$/, "") || "/";
+
 export default function App() {
   return (
-    <BrowserRouter>
+    <BrowserRouter basename={routerBasename}>
       <Routes>
         <Route element={<Shell />}>
           <Route path="/" element={<ScenarioLibrary />} />

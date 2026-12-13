@@ -39,6 +39,7 @@ node_modules/
 */node_modules/
 defense-center/dist/
 redlab/dist/
+redlab/dist-attack/
 dist/
 .vite/
 */.vite/

@@ -4,7 +4,7 @@ from contextlib import asynccontextmanager
 
 from fastapi import FastAPI, Request, Response
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import JSONResponse
+from fastapi.responses import JSONResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
 from pymongo.errors import PyMongoError
 from starlette.middleware.base import BaseHTTPMiddleware
@@ -345,6 +345,16 @@ class SPAStaticFiles(StaticFiles):
             if "." in os.path.basename(path):
                 raise
             return await super().get_response("index.html", scope)
+
+
+# --- Serve REDLAB built with REDLAB_BASE_PATH=/attack/ (single-origin deploy). Mounted before "/". ---
+redlab_attack_dist = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "..", "redlab", "dist-attack"))
+if os.path.exists(redlab_attack_dist):
+    @app.get("/attack", include_in_schema=False)
+    def redirect_attack_root():
+        return RedirectResponse(url="/attack/", status_code=307)
+
+    app.mount("/attack", SPAStaticFiles(directory=redlab_attack_dist, html=True), name="redlab_attack")
 
 
 dc_dist = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "..", "defense-center", "dist"))
